@@ -1,0 +1,87 @@
+apiVersion: skaffold/v4beta13
+kind: Config
+metadata:
+  name: kube
+build:
+  artifacts:
+    - image: rust-server
+      context: backend
+      docker:
+        dockerfile: Dockerfile
+
+manifests:
+  rawYaml:
+    - k8s/deployment.yml
+    - k8s/service.yml
+
+deploy:
+  kubectl: {}
+  helm:
+    releases:
+      # Loki
+      - name: loki
+        remoteChart: grafana/loki
+        namespace: monitoring
+        createNamespace: true
+        valuesFiles:
+          - helm/loki/values.yml
+      # Alloy
+      - name: alloy
+        remoteChart: grafana/alloy
+        namespace: monitoring
+        createNamespace: true
+        valuesFiles:
+          - helm/alloy/values.yml
+      # Grafana
+      - name: grafana
+        remoteChart: grafana/grafana
+        namespace: monitoring
+        createNamespace: true
+        valuesFiles:
+          - helm/grafana/values.yml
+      # Prometheus
+      - name: prometheus
+        remoteChart: prometheus-community/prometheus
+        namespace: monitoring
+        createNamespace: true
+        valuesFiles:
+          - helm/prometheus/values.yml
+      # Tempo
+      - name: tempo
+        remoteChart: grafana/tempo
+        namespace: monitoring
+        createNamespace: true
+        valuesFiles:
+          - helm/tempo/values.yml
+
+portForward:
+  # Application
+  - resourceType: service
+    resourceName: rust-server
+    namespace: default
+    port: 5800
+    localPort: 5800
+  # Loki - Logs
+  - resourceType: service
+    resourceName: loki-gateway
+    namespace: monitoring
+    port: 80
+    localPort: 3100
+  # Grafana - Dashboards
+  - resourceType: service
+    resourceName: grafana
+    namespace: monitoring
+    port: 80
+    localPort: 3000
+  # Prometheus - Metrics storage
+  - resourceType: service
+    resourceName: prometheus-server
+    namespace: monitoring
+    port: 80
+    localPort: 9090
+  # Tempo - Traces
+  - resourceType: service
+    resourceName: tempo
+    namespace: monitoring
+    port: 3200
+    localPort: 3200

@@ -1,0 +1,35 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rust-server
+  labels:
+    app: rust-server
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: rust-server
+  template:
+    metadata:
+      labels:
+        app: rust-server
+    spec:
+      containers:
+        - name: rust-server
+          image: rust-server:latest  # Skaffold will build this image
+          ports:
+            - containerPort: 5800
+          env:
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "http://alloy.monitoring.svc.cluster.local:4318"
+            - name: OTEL_SERVICE_NAME
+              value: "rust-server"
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: "service.name=rust-server,service.version=1.0.0"
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"

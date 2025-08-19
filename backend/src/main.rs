@@ -1,0 +1,205 @@
+use opentelemetry_otlp::{MetricExporter, WithExportConfig, Protocol};
+use salvo::logging::Logger;
+use salvo::otel::Metrics;
+use salvo::prelude::*;
+
+use tracing::info;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
+
+use opentelemetry::{global, KeyValue};
+use opentelemetry_sdk::metrics::{PeriodicReader, SdkMeterProvider, Temporality};
+use opentelemetry_sdk::Resource;
+use std::time::Duration;
+
+/// Initializes a SdkMeterProvider and configures it to export metrics via OTLP.
+fn init_metrics_provider() -> SdkMeterProvider {
+    info!("Init Meter Provider");
+    let exporter = MetricExporter::builder()
+        .with_http()
+        .with_protocol(Protocol::HttpBinary)
+        .with_endpoint("http://alloy.monitoring.svc.cluster.local:4318/v1/metrics")
+        .with_temporality(Temporality::default())
+        .build()
+        .unwrap();
+
+    let reader = PeriodicReader::builder(exporter)
+        .with_interval(Duration::from_secs(3))
+        .build();
+
+    SdkMeterProvider::builder()
+        .with_reader(reader)
+        .with_resource(Resource::builder_empty().with_attributes([KeyValue::new("service.name", "rust-server")]).build())
+        .build()
+}
+
+
+
+
+#[handler]
+pub async fn home(res: &mut Response) {
+    info!("Welcome to home page");
+
+    // Add custom metric for each request
+    let meter = global::meter("rust-server");
+    let counter = meter.u64_counter("home_requests_total").build();
+    counter.add(1, &[KeyValue::new("path", "/")]);
+
+    res.render(Text::Html(HOME_PAGE));
+}
+
+
+
+#[tokio::main]
+async fn main() {
+
+    dotenv::dotenv().ok();
+
+    // Structured JSON logging
+    tracing_subscriber::registry()
+        .with(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "backend=debug,rustls=info".into()),
+        )
+        .with(tracing_subscriber::fmt::layer())
+        .init();
+
+    info!("Starting Salvo server...");
+
+    // 1. Initialize the OTel metrics provider.
+    let meter_provider = init_metrics_provider();
+
+    // 2. Set the global meter provider.
+    global::set_meter_provider(meter_provider.clone());
+
+    // 3. Initialize application metrics
+    let meter = global::meter("rust-server");
+    let counter = meter.u64_counter("http_requests_total").build();
+
+    // Create a test metric to verify OTLP export
+    counter.add(1, &[KeyValue::new("method", "GET"), KeyValue::new("status", "200")]);
+
+    info!("Starting Salvo server with OpenTelemetry metrics...");
+
+    // 3. Create the Salvo service and add the OTel Metrics middleware.
+    let router = Router::new()
+        .hoop(Logger::new())
+        .hoop(Metrics::new())
+        .get(home);
+
+    // 4. Start the server.
+    let acceptor = TcpListener::new("0.0.0.0:5800").bind().await;
+    Server::new(acceptor).serve(router).await;
+
+
+    // 5. Gracefully shut down the meter provider when the server stops.
+    // This ensures all buffered metrics are flushed before the application exits.
+    tracing::info!("Shutting down metrics provider...");
+    meter_provider.shutdown().unwrap();
+    tracing::info!("Shutdown complete.");
+}
+
+static HOME_PAGE: &str = r#"
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Rust Observability Demo</title>
+    <style>
+        body {
+            font-family: 'Courier New', monospace;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #fff;
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        .container {
+            text-align: center;
+            max-width: 800px;
+            padding: 40px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            box-shadow: 0 8px 32px rgba(31, 38, 135, 0.37);
+            backdrop-filter: blur(4px);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+        }
+        h1 {
+            font-size: 3em;
+            margin-bottom: 20px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        .subtitle {
+            font-size: 1.2em;
+            margin-bottom: 30px;
+            opacity: 0.9;
+        }
+        .features {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-top: 40px;
+        }
+        .feature {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .feature h3 {
+            margin-top: 0;
+            color: #ffd700;
+        }
+        .ascii-art {
+            font-family: monospace;
+            font-size: 0.8em;
+            white-space: pre;
+            margin: 30px 0;
+            opacity: 0.8;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🦀 RUST OBSERVABILITY</h1>
+        <div class="subtitle">Distributed Tracing & Metrics Demo</div>
+
+        <div class="ascii-art">
+    ╔═══════════════════════════════════════╗
+    ║     📊 METRICS → ALLOY → PROMETHEUS    ║
+    ║     📋 LOGS → LOKI                     ║
+    ║     🔍 TRACES → TEMPO                  ║
+    ║     📈 DASHBOARDS → GRAFANA            ║
+    ╚═══════════════════════════════════════╝
+        </div>
+
+        <div class="features">
+            <div class="feature">
+                <h3>🚀 SALVO Framework</h3>
+                <p>High-performance async web framework</p>
+            </div>
+            <div class="feature">
+                <h3>🔧 OpenTelemetry</h3>
+                <p>OTLP metrics export every 5 seconds</p>
+            </div>
+            <div class="feature">
+                <h3>☸️ Kubernetes</h3>
+                <p>Cloud-native deployment ready</p>
+            </div>
+            <div class="feature">
+                <h3>📡 Observability</h3>
+                <p>Complete monitoring stack</p>
+            </div>
+        </div>
+
+        <div style="margin-top: 40px; font-size: 0.9em; opacity: 0.7;">
+            🔄 Refresh this page to generate metrics
+        </div>
+    </div>
+</body>
+</html>
+"#;

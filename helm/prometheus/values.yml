@@ -1,0 +1,44 @@
+# Minimal Prometheus configuration for local development
+server:
+  replicaCount: 1
+
+  # Enable remote write receiver
+  extraFlags:
+    - web.enable-remote-write-receiver
+
+  # Resource limits for development
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 200m
+      memory: 256Mi
+
+  # Persistence for local development
+  persistentVolume:
+    enabled: true
+    size: 8Gi
+
+prometheusSpec:
+    # Enable remote write receiver for Tempo metrics (default: false)
+    enableRemoteWriteReceiver: true
+    # Enable exemplar storage for metrics-traces linking (default: [])
+    enableFeatures:
+      - exemplar-storage
+      - native-histograms
+
+# Disable components for simpler demo setup
+alertmanager:
+  enabled: false  # Default: true
+
+nodeExporter:
+  enabled: false  # Default: true
+
+prometheus-node-exporter:
+  enabled: false  # Default: true
+
+
+global:
+  scrape_interval: 15s # Set the scrape interval to every 15 seconds. Default is every 1 minute.
+  evaluation_interval: 15s # Evaluate rules every 15 seconds. The default is every 1 minute.

@@ -1,0 +1,47 @@
+# Minimal Tempo configuration for local development
+replicas: 1
+
+
+# Enables result streaming from Tempo (to Grafana) via HTTP.
+stream_over_http_enabled: true
+
+# Configure the server block.
+server:
+  # Listen for all incoming requests on port 3200.
+  http_listen_port: 3200
+
+
+tempo:
+  # Metrics generator - The key feature for traces → metrics integration
+  metricsGenerator:
+    enabled: true
+    remoteWriteUrl: "http://prometheus-server.monitoring.svc.cluster.local/api/v1/write"
+
+  # Enable service graphs and span metrics
+  overrides:
+    defaults:
+      metrics_generator:
+        processors: [service-graphs, span-metrics, local-blocks]
+
+
+# Enable persistence for realistic setup
+persistence:
+  enabled: true
+
+
+minio:
+  enabled: false
+
+traces: # Based on your tracing protocol, enable one of them, (otlp|zipkin|jaeger|opencensus).
+  otlp:
+    grpc:
+      enabled: true # Enable Tempo to ingest Open Telemetry GRPC traces
+    http:
+      enabled: true # Enable Tempo to ingest Open Telemetry HTTP traces
+  zipkin:
+    enabled: false
+  jaeger:
+    thriftHttp:
+      enabled: false
+  opencensus:
+    enabled: false
