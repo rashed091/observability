@@ -1,20 +1,26 @@
-use opentelemetry_otlp::{MetricExporter, WithExportConfig, Protocol};
 use salvo::logging::Logger;
-use salvo::otel::Metrics;
+use salvo::otel::{Metrics, Tracing};
 use salvo::prelude::*;
 
 use tracing::info;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
-use opentelemetry::{global, KeyValue};
-use opentelemetry_sdk::metrics::{PeriodicReader, SdkMeterProvider, Temporality};
-use opentelemetry_sdk::Resource;
 use std::time::Duration;
+
+use opentelemetry::{KeyValue, global};
+use opentelemetry_otlp::{LogExporter, MetricExporter, Protocol, SpanExporter, WithExportConfig};
+use opentelemetry_sdk::{
+    Resource,
+    logs::SdkLoggerProvider,
+    metrics::{PeriodicReader, SdkMeterProvider, Temporality},
+    trace::SdkTracerProvider,
+};
+
 
 /// Initializes a SdkMeterProvider and configures it to export metrics via OTLP.
 fn init_metrics_provider() -> SdkMeterProvider {
-    info!("Init Meter Provider");
+    info!("Init metric provider");
     let exporter = MetricExporter::builder()
         .with_http()
         .with_protocol(Protocol::HttpBinary)
@@ -27,32 +33,67 @@ fn init_metrics_provider() -> SdkMeterProvider {
         .with_interval(Duration::from_secs(3))
         .build();
 
+
     SdkMeterProvider::builder()
         .with_reader(reader)
-        .with_resource(Resource::builder_empty().with_attributes([KeyValue::new("service.name", "rust-server")]).build())
+        .with_resource(
+            Resource::builder_empty()
+                .with_attributes([KeyValue::new("service.name", "rust-server")])
+                .build(),
+        )
         .build()
 }
 
+fn init_trace_provider() -> SdkTracerProvider {
+    info!("Init trace provider");
+    let exporter = SpanExporter::builder()
+        .with_http()
+        .with_protocol(Protocol::HttpBinary)
+        .with_endpoint("http://alloy.monitoring.svc.cluster.local:4318/v1/traces")
+        .build()
+        .unwrap();
 
+    SdkTracerProvider::builder()
+        .with_resource(
+            Resource::builder()
+                .with_service_name("service.name")
+                .build(),
+        )
+        .with_batch_exporter(exporter)
+        .build()
+}
 
+fn _init_logs_provider() -> SdkLoggerProvider {
+    info!("Init logs provider");
+    let exporter = LogExporter::builder()
+        .with_http()
+        .with_endpoint("http://alloy.monitoring.svc.cluster.local:4318/v1/logs")
+        .with_protocol(Protocol::HttpBinary)
+        .build()
+        .unwrap();
+
+    SdkLoggerProvider::builder()
+        .with_batch_exporter(exporter)
+        .with_resource(
+            Resource::builder()
+                .with_service_name("rust-server")
+                .build(),
+        )
+        .build()
+}
 
 #[handler]
 pub async fn home(res: &mut Response) {
     info!("Welcome to home page");
-
     // Add custom metric for each request
     let meter = global::meter("rust-server");
     let counter = meter.u64_counter("home_requests_total").build();
     counter.add(1, &[KeyValue::new("path", "/")]);
-
     res.render(Text::Html(HOME_PAGE));
 }
 
-
-
 #[tokio::main]
 async fn main() {
-
     dotenv::dotenv().ok();
 
     // Structured JSON logging
@@ -68,34 +109,31 @@ async fn main() {
 
     // 1. Initialize the OTel metrics provider.
     let meter_provider = init_metrics_provider();
-
+    let trace_provider = init_trace_provider();
     // 2. Set the global meter provider.
     global::set_meter_provider(meter_provider.clone());
-
-    // 3. Initialize application metrics
-    let meter = global::meter("rust-server");
-    let counter = meter.u64_counter("http_requests_total").build();
-
-    // Create a test metric to verify OTLP export
-    counter.add(1, &[KeyValue::new("method", "GET"), KeyValue::new("status", "200")]);
+    global::set_tracer_provider(trace_provider.clone());
 
     info!("Starting Salvo server with OpenTelemetry metrics...");
+
+    let tracer = global::tracer("rust-server");
 
     // 3. Create the Salvo service and add the OTel Metrics middleware.
     let router = Router::new()
         .hoop(Logger::new())
         .hoop(Metrics::new())
+        .hoop(Tracing::new(tracer))
         .get(home);
 
     // 4. Start the server.
     let acceptor = TcpListener::new("0.0.0.0:5800").bind().await;
     Server::new(acceptor).serve(router).await;
 
-
     // 5. Gracefully shut down the meter provider when the server stops.
     // This ensures all buffered metrics are flushed before the application exits.
     tracing::info!("Shutting down metrics provider...");
     meter_provider.shutdown().unwrap();
+    trace_provider.shutdown().unwrap();
     tracing::info!("Shutdown complete.");
 }
 

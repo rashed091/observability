@@ -32,9 +32,12 @@ alloy:
         }
         output {
           metrics = [otelcol.exporter.prometheus.default.input]
+          traces  = [otelcol.exporter.otlp.tempo.input]
+          logs    = [otelcol.exporter.loki.default.input]
         }
       }
 
+      // Metrics to Prometheus
       otelcol.exporter.prometheus "default" {
         forward_to = [prometheus.remote_write.default.receiver]
       }
@@ -42,5 +45,31 @@ alloy:
       prometheus.remote_write "default" {
         endpoint {
           url = "http://prometheus-server.monitoring.svc.cluster.local/api/v1/write"
+        }
+      }
+
+      // Traces to Tempo
+      otelcol.exporter.otlp "tempo" {
+        client {
+          endpoint = "http://tempo.monitoring.svc.cluster.local:4317"
+          tls {
+            insecure = true
+          }
+        }
+      }
+
+      // Logs to Loki
+      otelcol.exporter.loki "default" {
+        forward_to = [loki.write.endpoint.receiver]
+      }
+
+      loki.write "endpoint" {
+        endpoint {
+            url = "http://loki-gateway.monitoring.svc.cluster.local/loki/api/v1/push"
+
+            // Enhanced batching for better performance
+            batch_size = "1MB"
+            batch_wait = "1s"
+
         }
       }

@@ -153,9 +153,11 @@ version = "0.1.0"
 dependencies = [
  "dotenv",
  "opentelemetry",
+ "opentelemetry-appender-log",
  "opentelemetry-appender-tracing",
  "opentelemetry-http",
  "opentelemetry-otlp",
+ "opentelemetry-semantic-conventions",
  "opentelemetry-stdout",
  "opentelemetry_sdk",
  "reqwest",
@@ -1364,6 +1366,16 @@ dependencies = [
  "pin-project-lite",
  "thiserror 2.0.15",
  "tracing",
+]
+
+[[package]]
+name = "opentelemetry-appender-log"
+version = "0.30.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e688026e48f4603494f619583e0aa0b0edd9c0b9430e1c46804df2ff32bc8798"
+dependencies = [
+ "log",
+ "opentelemetry",
 ]
 
 [[package]]
