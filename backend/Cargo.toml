@@ -6,19 +6,11 @@ edition = "2024"
 [dependencies]
 dotenv = "0.15.0"
 opentelemetry = { version = "0.30.0", features = ["logs", "metrics", "trace"] }
-opentelemetry-appender-log = "0.30.0"
 opentelemetry-appender-tracing = "0.30.1"
-opentelemetry-http = { version = "0.30.0", features = ["reqwest"] }
-opentelemetry-otlp = { version = "0.30.0", features = ["http-proto", "logs", "metrics", "trace", "tokio"] }
+opentelemetry-otlp = { version = "0.30.0", features = ["logs", "metrics", "trace", "tokio"] }
 opentelemetry-semantic-conventions = "0.30.0"
-opentelemetry-stdout = { version = "0.30.0", features = ["metrics"] }
 opentelemetry_sdk = { version = "0.30.0", features = ["logs", "metrics", "trace"] }
-reqwest = "0.12.23"
 salvo = { version = "0.82.0", features = ["cors", "logging", "otel", "session"] }
-tokio = { version = "1.44.1", features = ["full", "macros"] }
+tokio = { version = "1.44.1", features = ["full"] }
 tracing = "0.1.41"
-tracing-opentelemetry = "0.31.0"
 tracing-subscriber = { version = "0.3.19", features = ["env-filter", "fmt", "json", "registry", "tracing"] }
-
-
-# "reqwest-blocking-client"

@@ -1,4 +1,3 @@
-use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
 use salvo::logging::Logger;
 use salvo::otel::{Metrics, Tracing};
 use salvo::prelude::*;
@@ -17,11 +16,10 @@ use opentelemetry_sdk::{
     metrics::{PeriodicReader, SdkMeterProvider, Temporality},
     trace::SdkTracerProvider,
 };
+use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
 
 
-/// Initializes a SdkMeterProvider and configures it to export metrics via OTLP.
 fn init_metrics_provider() -> SdkMeterProvider {
-    info!("Init metric provider");
     let exporter = MetricExporter::builder()
         .with_http()
         .with_protocol(Protocol::HttpBinary)
@@ -46,7 +44,6 @@ fn init_metrics_provider() -> SdkMeterProvider {
 }
 
 fn init_trace_provider() -> SdkTracerProvider {
-    info!("Init trace provider");
     let exporter = SpanExporter::builder()
         .with_http()
         .with_protocol(Protocol::HttpBinary)
@@ -86,10 +83,6 @@ fn init_logs_provider() -> SdkLoggerProvider {
 #[handler]
 pub async fn home(res: &mut Response) {
     info!("Welcome to home page");
-    // Add custom metric for each request
-    let meter = global::meter("rust-server");
-    let counter = meter.u64_counter("home_requests_total").build();
-    counter.add(1, &[KeyValue::new("path", "/")]);
     res.render(Text::Html(HOME_PAGE));
 }
 
@@ -110,13 +103,11 @@ async fn main() {
     .with(tracing_subscriber::fmt::layer()) // In this example, `fmt` layer is also added.
     .init();
 
-    info!("Starting Salvo server...");
-
     // 2. Set the global providers.
     global::set_meter_provider(meter_provider.clone());
     global::set_tracer_provider(trace_provider.clone());
 
-    info!("Starting Salvo server with OpenTelemetry metrics...");
+    info!("Starting Salvo server with OpenTelemetry logs/traces/metrics...");
 
     let tracer = global::tracer("rust-server");
 

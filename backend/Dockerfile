@@ -11,11 +11,11 @@ RUN cargo build --release
 FROM debian:stable-slim
 
 # Install networking tools for debugging
-RUN apt-get update && apt-get install -y \
-    curl \
-    wget \
-    dnsutils \
-    && rm -rf /var/lib/apt/lists/*
+# RUN apt-get update && apt-get install -y \
+#     curl \
+#     wget \
+#     dnsutils \
+#     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY --from=builder /app/.env .
