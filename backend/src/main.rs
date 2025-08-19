@@ -1,3 +1,4 @@
+use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
 use salvo::logging::Logger;
 use salvo::otel::{Metrics, Tracing};
 use salvo::prelude::*;
@@ -63,7 +64,7 @@ fn init_trace_provider() -> SdkTracerProvider {
         .build()
 }
 
-fn _init_logs_provider() -> SdkLoggerProvider {
+fn init_logs_provider() -> SdkLoggerProvider {
     info!("Init logs provider");
     let exporter = LogExporter::builder()
         .with_http()
@@ -96,21 +97,22 @@ pub async fn home(res: &mut Response) {
 async fn main() {
     dotenv::dotenv().ok();
 
-    // Structured JSON logging
+    // 1. Initialize the OTel providers.
+    let meter_provider = init_metrics_provider();
+    let trace_provider = init_trace_provider();
+    let logs_provider = init_logs_provider();
+
+    let otel_layer = OpenTelemetryTracingBridge::new(&logs_provider);
+
     tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "backend=debug,rustls=info".into()),
-        )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
+    .with(otel_layer)
+    .with(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "backend=debug,rustls=info".into()))
+    .with(tracing_subscriber::fmt::layer()) // In this example, `fmt` layer is also added.
+    .init();
 
     info!("Starting Salvo server...");
 
-    // 1. Initialize the OTel metrics provider.
-    let meter_provider = init_metrics_provider();
-    let trace_provider = init_trace_provider();
-    // 2. Set the global meter provider.
+    // 2. Set the global providers.
     global::set_meter_provider(meter_provider.clone());
     global::set_tracer_provider(trace_provider.clone());
 
@@ -131,9 +133,10 @@ async fn main() {
 
     // 5. Gracefully shut down the meter provider when the server stops.
     // This ensures all buffered metrics are flushed before the application exits.
-    tracing::info!("Shutting down metrics provider...");
+    tracing::info!("Shutting down providers...");
     meter_provider.shutdown().unwrap();
     trace_provider.shutdown().unwrap();
+    logs_provider.shutdown().unwrap();
     tracing::info!("Shutdown complete.");
 }
 
